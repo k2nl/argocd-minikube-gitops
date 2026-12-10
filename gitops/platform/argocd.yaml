@@ -1,0 +1,23 @@
+# Argo CD se gère lui-même : un upgrade = changer la version dans bootstrap/argocd/kustomization.yaml
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: argocd
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "-1"
+spec:
+  project: platform
+  source:
+    repoURL: https://github.com/k2nl/argocd-minikube-gitops.git
+    targetRevision: main
+    path: bootstrap/argocd
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: argocd
+  syncPolicy:
+    automated:
+      prune: false      # jamais de prune automatique sur Argo CD lui-même
+      selfHeal: true
+    syncOptions:
+      - ServerSideApply=true   # CRDs trop grosses pour l'apply client-side

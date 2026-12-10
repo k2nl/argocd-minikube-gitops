@@ -1,0 +1,13 @@
+# Installation d'Argo CD (version épinglée) + réglages pour Minikube.
+# Appliqué une seule fois par scripts/bootstrap.sh, puis Argo CD se gère lui-même
+# (gitops/platform/argocd.yaml pointe sur ce dossier).
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: argocd
+resources:
+  - namespace.yaml
+  - https://raw.githubusercontent.com/argoproj/argo-cd/v3.6.6/manifests/install.yaml
+  - ingress.yaml
+patches:
+  - path: argocd-cmd-params-cm.yaml
+  - path: argocd-cm.yaml

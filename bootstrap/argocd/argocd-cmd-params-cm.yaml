@@ -1,0 +1,7 @@
+# TLS terminé côté ingress (ou absent en local) : le serveur Argo CD écoute en HTTP.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: argocd-cmd-params-cm
+data:
+  server.insecure: "true"

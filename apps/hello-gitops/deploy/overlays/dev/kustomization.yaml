@@ -1,0 +1,24 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: hello-gitops-dev
+resources:
+  - ../../base
+patches:
+  - target: { kind: Ingress, name: hello-gitops }
+    patch: |-
+      - op: replace
+        path: /spec/rules/0/host
+        value: hello-dev.minikube.local
+  - target: { kind: Deployment, name: hello-gitops }
+    patch: |-
+      - op: add
+        path: /spec/replicas
+        value: 1
+      - op: replace
+        path: /spec/template/spec/containers/0/env/0/value
+        value: dev
+# ⚠️ Bloc mis à jour automatiquement par la CI (kustomize edit set image)
+images:
+  - name: hello-gitops
+    newName: ghcr.io/k2nl/hello-gitops
+    newTag: bootstrap

@@ -1,0 +1,49 @@
+# Génère automatiquement une Application par environnement trouvé dans
+# apps/*/deploy/overlays/* -> hello-gitops-dev, hello-gitops-prod, ...
+# Ajouter une app ou un env = créer un dossier, rien à toucher ici.
+apiVersion: argoproj.io/v1alpha1
+kind: ApplicationSet
+metadata:
+  name: business-apps
+  namespace: argocd
+spec:
+  goTemplate: true
+  goTemplateOptions: ["missingkey=error"]
+  generators:
+    - git:
+        repoURL: https://github.com/k2nl/argocd-minikube-gitops.git
+        revision: main
+        directories:
+          - path: apps/*/deploy/overlays/*
+  template:
+    metadata:
+      name: '{{ index .path.segments 1 }}-{{ .path.basename }}'
+      labels:
+        app: '{{ index .path.segments 1 }}'
+        env: '{{ .path.basename }}'
+    spec:
+      project: apps
+      source:
+        repoURL: https://github.com/k2nl/argocd-minikube-gitops.git
+        targetRevision: main
+        path: '{{ .path.path }}'
+      destination:
+        server: https://kubernetes.default.svc
+        namespace: '{{ index .path.segments 1 }}-{{ .path.basename }}'
+      syncPolicy:
+        syncOptions:
+          - CreateNamespace=true
+        retry:
+          limit: 5
+          backoff: { duration: 10s, factor: 2, maxDuration: 3m }
+  # dev : auto-sync + self-heal. prod : sync manuel (clic ou CLI) après merge de la PR de promotion.
+  templatePatch: |
+    spec:
+      syncPolicy:
+        {{- if eq .path.basename "dev" }}
+        automated:
+          prune: true
+          selfHeal: true
+        {{- end }}
+        syncOptions:
+          - CreateNamespace=true

@@ -1,0 +1,28 @@
+# Projet restreint pour les équipes applicatives : un seul repo, namespaces hello-gitops-*,
+# aucune ressource cluster-scope hormis le Namespace créé par Argo CD.
+apiVersion: argoproj.io/v1alpha1
+kind: AppProject
+metadata:
+  name: apps
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "-2"
+spec:
+  description: Applications métier
+  sourceRepos:
+    - https://github.com/k2nl/argocd-minikube-gitops.git
+  destinations:
+    - server: https://kubernetes.default.svc
+      namespace: "hello-gitops-*"
+  clusterResourceWhitelist:
+    - group: ""
+      kind: Namespace
+  namespaceResourceBlacklist:
+    - group: ""
+      kind: ResourceQuota
+  roles:
+    - name: deployer
+      description: Peut synchroniser les apps (ex. compte CI)
+      policies:
+        - p, proj:apps:deployer, applications, sync, apps/*, allow
+        - p, proj:apps:deployer, applications, get, apps/*, allow

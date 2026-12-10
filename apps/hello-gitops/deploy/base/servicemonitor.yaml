@@ -1,0 +1,16 @@
+# Scrapé par kube-prometheus-stack (installé via gitops/platform/monitoring.yaml).
+# SkipDryRunOnMissingResource : évite l'échec du sync si la CRD n'est pas encore là au 1er passage.
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: hello-gitops
+  annotations:
+    argocd.argoproj.io/sync-options: SkipDryRunOnMissingResource=true
+spec:
+  selector:
+    matchLabels:
+      monitoring: enabled
+  endpoints:
+    - port: http
+      path: /metrics
+      interval: 15s

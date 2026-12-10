@@ -1,0 +1,38 @@
+# Promotion dev -> prod : ouvre une PR qui recopie le tag dev dans l'overlay prod.
+# Merge de la PR = décision humaine tracée dans Git ; puis sync manuel de hello-gitops-prod dans Argo CD.
+name: promote-to-prod
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pull-requests: write
+
+jobs:
+  promote:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: copie du tag dev vers prod
+        id: promo
+        run: |
+          DEV=apps/hello-gitops/deploy/overlays/dev/kustomization.yaml
+          TAG=$(yq '.images[] | select(.name == "hello-gitops") | .newTag' "$DEV")
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          cd apps/hello-gitops/deploy/overlays/prod
+          kustomize edit set image "hello-gitops=ghcr.io/${{ github.repository_owner }}/hello-gitops:$TAG"
+      - name: ouverture de la PR
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ steps.promo.outputs.tag }}
+        run: |
+          BRANCH="promote/prod-$TAG"
+          git config user.name  "gitops-bot"
+          git config user.email "gitops-bot@users.noreply.github.com"
+          git switch -c "$BRANCH"
+          git commit -am "deploy(prod): promote hello-gitops $TAG"
+          git push -u origin "$BRANCH"
+          gh pr create --base main --head "$BRANCH" \
+            --title "Promote hello-gitops $TAG to prod" \
+            --body "Promotion du tag \`$TAG\` (actuellement en dev). Après merge : sync \`hello-gitops-prod\` dans Argo CD."

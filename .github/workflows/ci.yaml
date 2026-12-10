@@ -1,0 +1,82 @@
+# CI : test -> build -> push GHCR -> commit du nouveau tag dans l'overlay dev.
+# Argo CD voit le commit et redéploie dev tout seul : la CI ne touche jamais au cluster.
+name: ci
+
+on:
+  push:
+    branches: [main]
+    paths: ["apps/hello-gitops/src/**", ".github/workflows/ci.yaml"]
+  pull_request:
+    paths: ["apps/hello-gitops/src/**"]
+
+permissions:
+  contents: write
+  packages: write
+
+env:
+  IMAGE: ghcr.io/${{ github.repository_owner }}/hello-gitops
+  APP_DIR: apps/hello-gitops
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: ${{ env.APP_DIR }}/src/go.mod
+      - name: vet + tests
+        working-directory: ${{ env.APP_DIR }}/src
+        run: |
+          go vet ./...
+          go test -race -cover ./...
+
+  validate-manifests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: kustomize build + kubeconform (chaque overlay)
+        run: |
+          curl -sSL https://github.com/yannh/kubeconform/releases/download/v0.8.0/kubeconform-linux-amd64.tar.gz | tar xz
+          for o in apps/*/deploy/overlays/*; do
+            echo "::group::$o"
+            kubectl kustomize "$o" | ./kubeconform -strict -summary -ignore-missing-schemas
+            echo "::endgroup::"
+          done
+
+  build-and-bump:
+    needs: [test, validate-manifests]
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: tag de l'image
+        id: meta
+        run: echo "tag=sha-${GITHUB_SHA::7}" >> "$GITHUB_OUTPUT"
+
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - uses: docker/build-push-action@v6
+        with:
+          context: ${{ env.APP_DIR }}/src
+          push: true
+          build-args: VERSION=${{ steps.meta.outputs.tag }}
+          tags: |
+            ${{ env.IMAGE }}:${{ steps.meta.outputs.tag }}
+            ${{ env.IMAGE }}:latest
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      - name: mise à jour de l'overlay dev (GitOps)
+        run: |
+          cd "$APP_DIR/deploy/overlays/dev"
+          kustomize edit set image "hello-gitops=${IMAGE}:${{ steps.meta.outputs.tag }}"
+          git config user.name  "gitops-bot"
+          git config user.email "gitops-bot@users.noreply.github.com"
+          git add kustomization.yaml
+          git commit -m "deploy(dev): hello-gitops ${{ steps.meta.outputs.tag }} [skip ci]"
+          git push
